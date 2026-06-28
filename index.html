@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICCC - Integrated Command & Control Center</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #000;
+            color: #00f5ff;
+            font-family: 'Rajdhani', sans-serif;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            animation: gridMove 20s linear infinite;
+            z-index: 0;
+        }
+
+        @keyframes gridMove {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(50px); }
+        }
+
+        .header {
+            position: relative;
+            z-index: 10;
+            background: linear-gradient(180deg, #000510 0%, #000a1a 100%);
+            border-bottom: 1px solid rgba(0,245,255,0.3);
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left h1 {
+            font-family: 'Orbitron', monospace;
+            font-size: 22px;
+            font-weight: 900;
+            color: #00f5ff;
+            letter-spacing: 4px;
+            text-shadow: 0 0 20px rgba(0,245,255,0.8);
+        }
+
+        .header-left p {
+            font-size: 11px;
+            color: rgba(0,245,255,0.5);
+            letter-spacing: 3px;
+            margin-top: 3px;
+        }
+
+        .header-center { text-align: center; }
+
+        .threat-level {
+            font-family: 'Orbitron', monospace;
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: #ffaa00;
+            text-shadow: 0 0 10px rgba(255,170,0,0.8);
+        }
+
+        .threat-bar {
+            display: flex;
+            gap: 4px;
+            margin-top: 5px;
+            justify-content: center;
+        }
+
+        .threat-bar span {
+            width: 20px;
+            height: 6px;
+            border-radius: 2px;
+            background: rgba(255,170,0,0.2);
+        }
+
+        .threat-bar span.active {
+            background: #ffaa00;
+            box-shadow: 0 0 8px rgba(255,170,0,0.8);
+        }
+
+        .header-right { text-align: right; }
+
+        .clock {
+            font-family: 'Orbitron', monospace;
+            font-size: 20px;
+            color: #00f5ff;
+            text-shadow: 0 0 15px rgba(0,245,255,0.8);
+        }
+
+        .date {
+            font-size: 11px;
+            color: rgba(0,245,255,0.5);
+            letter-spacing: 2px;
+            margin-top: 3px;
+        }
+
+        .status-bar {
+            position: relative;
+            z-index: 10;
+            background: rgba(0,245,255,0.05);
+            border-bottom: 1px solid rgba(0,245,255,0.1);
+            padding: 8px 30px;
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            letter-spacing: 2px;
+            color: rgba(0,245,255,0.7);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #00ff88;
+            box-shadow: 0 0 8px #00ff88;
+            animation: pulse 1.5s infinite;
+        }
+
+        .dot.red { background: #ff3333; box-shadow: 0 0 8px #ff3333; }
+        .dot.yellow { background: #ffaa00; box-shadow: 0 0 8px #ffaa00; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        .main {
+            position: relative;
+            z-index: 10;
+            display: grid;
+            grid-template-columns: 280px 1fr 280px;
+            gap: 1px;
+            background: rgba(0,245,255,0.05);
+            height: calc(100vh - 100px);
+        }
+
+        .panel {
+            background: rgba(0,5,20,0.95);
+            padding: 20px;
+            border: 1px solid rgba(0,245,255,0.1);
+            overflow-y: auto;
+        }
+
+        .panel-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 11px;
+            letter-spacing: 3px;
+            color: rgba(0,245,255,0.5);
+            border-bottom: 1px solid rgba(0,245,255,0.1);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+
+        .stat-card {
+            background: rgba(0,245,255,0.03);
+            border: 1px solid rgba(0,245,255,0.1);
+            border-left: 3px solid #00f5ff;
+            padding: 15px;
+            margin-bottom: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card.alert { border-left-color: #ff3333; }
+        .stat-card.warning { border-left-color: #ffaa00; }
+        .stat-card.success { border-left-color: #00ff88; }
+
+        .stat-label {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: rgba(0,245,255,0.5);
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-family: 'Orbitron', monospace;
+            font-size: 32px;
+            font-weight: 700;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(0,245,255,0.5);
+        }
+
+        .stat-card.alert .stat-value { color: #ff3333; }
+        .stat-card.warning .stat-value { color: #ffaa00; }
+        .stat-card.success .stat-value { color: #00ff88; }
+
+        .stat-sub {
+            font-size: 10px;
+            color: rgba(255,255,255,0.3);
+            margin-top: 3px;
+        }
+
+        .center-panel {
+            background: #000510;
+            position: relative;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            filter: hue-rotate(180deg) saturate(0.8) brightness(0.7);
+        }
+
+        .map-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            border: 1px solid rgba(0,245,255,0.2);
+        }
+
+        .map-corner {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-color: #00f5ff;
+            border-style: solid;
+        }
+
+        .map-corner.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+        .map-corner.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+        .map-corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+        .map-corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+        .incident {
+            border-bottom: 1px solid rgba(0,245,255,0.05);
+            padding: 10px 0;
+            font-size: 12px;
+        }
+
+        .incident-time {
+            font-family: 'Orbitron', monospace;
+            font-size: 10px;
+            color: rgba(0,245,255,0.4);
+        }
+
+        .incident-type {
+            color: #fff;
+            margin: 3px 0;
+            letter-spacing: 1px;
+        }
+
+        .incident-loc {
+            font-size: 10px;
+            color: rgba(0,245,255,0.4);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            font-size: 9px;
+            letter-spacing: 1px;
+            border-radius: 2px;
+            margin-top: 4px;
+        }
+
+        .badge.active { background: rgba(255,51,51,0.2); color: #ff3333; border: 1px solid rgba(255,51,51,0.3); }
+        .badge.resolved { background: rgba(0,255,136,0.1); color: #00ff88; border: 1px solid rgba(0,255,136,0.2); }
+        .badge.investigating { background: rgba(255,170,0,0.1); color: #ffaa00; border: 1px solid rgba(255,170,0,0.2); }
+
+        .camera-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .camera-feed {
+            background: #000;
+            border: 1px solid rgba(0,245,255,0.15);
+            aspect-ratio: 16/9;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .camera-feed:hover { border-color: rgba(0,245,255,0.5); }
+
+        .camera-feed iframe {
+            width: 100%;
+            height: 100%;
+        }
+
+        .camera-label {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: linear-gradient(transparent, rgba(0,0,0,0.8));
+            padding: 5px 8px;
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: rgba(0,245,255,0.8);
+        }
+
+        .camera-status {
+            position: absolute;
+            top: 5px; right: 5px;
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: #00ff88;
+            box-shadow: 0 0 5px #00ff88;
+            animation: pulse 1.5s infinite;
+        }
+
+        .rec-badge {
+            position: absolute;
+            top: 5px; left: 5px;
+            font-size: 8px;
+            color: #ff3333;
+            letter-spacing: 1px;
+            font-family: 'Orbitron', monospace;
+        }
+
+        .mute-btn {
+            margin-left: auto;
+            background: rgba(0,245,255,0.1);
+            border: 1px solid rgba(0,245,255,0.3);
+            color: #00f5ff;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 12px;
+            letter-spacing: 2px;
+            padding: 5px 15px;
+            cursor: pointer;
+        }
+
+        .mute-btn:hover { background: rgba(0,245,255,0.2); }
+
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.2); }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="header-left">
+        <h1>⚡ ICCC</h1>
+        <p>INTEGRATED COMMAND & CONTROL CENTER — MARIKINA CITY</p>
+    </div>
+    <div class="header-center">
+        <div class="threat-level">THREAT LEVEL: MODERATE</div>
+        <div class="threat-bar">
+            <span class="active"></span>
+            <span class="active"></span>
+            <span class="active"></span>
+            <span></span>
+            <span></span>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="clock" id="clock">--:--:--</div>
+        <div class="date" id="date">-- --- ----</div>
+    </div>
+</div>
+
+<div class="status-bar">
+    <div class="status-item"><span class="dot"></span> SYSTEM ONLINE</div>
+    <div class="status-item"><span class="dot"></span> 24 CAMERAS ACTIVE</div>
+    <div class="status-item"><span class="dot yellow"></span> 2 ALERTS PENDING</div>
+    <div class="status-item"><span class="dot red"></span> 1 INCIDENT ACTIVE</div>
+    <div class="status-item"><span class="dot"></span> PNP CONNECTED</div>
+    <div class="status-item"><span class="dot"></span> BFP CONNECTED</div>
+    <button class="mute-btn" id="muteBtn" onclick="toggleMute()">🔊 SOUND ON</button>
+    <button class="mute-btn" onclick="toggleFullscreen()" style="margin-left:10px;">⛶ FULLSCREEN</button>
+</div>
+
+<div class="main">
+
+    <div class="panel">
+        <div class="panel-title">◈ SYSTEM METRICS</div>
+
+        <div class="stat-card alert">
+            <div class="stat-label">ACTIVE INCIDENTS</div>
+            <div class="stat-value">3</div>
+            <div class="stat-sub">↑ 1 from last hour</div>
+        </div>
+
+        <div class="stat-card warning">
+            <div class="stat-label">PENDING ALERTS</div>
+            <div class="stat-value">7</div>
+            <div class="stat-sub">Requires response</div>
+        </div>
+
+        <div class="stat-card success">
+            <div class="stat-label">CAMERAS ONLINE</div>
+            <div class="stat-value">24</div>
+            <div class="stat-sub">2 under maintenance</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">PERSONNEL ON DUTY</div>
+            <div class="stat-value">12</div>
+            <div class="stat-sub">3 units deployed</div>
+        </div>
+
+        <div class="stat-card success">
+            <div class="stat-label">RESOLVED THIS MONTH</div>
+            <div class="stat-value">47</div>
+            <div class="stat-sub">↑ 23% vs last month</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">COVERAGE AREA</div>
+            <div class="stat-value">85%</div>
+            <div class="stat-sub">18 of 21 barangays</div>
+        </div>
+    </div>
+
+    <div class="center-panel">
+        <div id="map"></div>
+        <div class="map-overlay">
+            <div class="map-corner tl"></div>
+            <div class="map-corner tr"></div>
+            <div class="map-corner bl"></div>
+            <div class="map-corner br"></div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-title">◈ INCIDENT LOG</div>
+
+        <div class="incident">
+            <div class="incident-time">14:32:11 — CAM-07</div>
+            <div class="incident-type">MOTOR THEFT ATTEMPT</div>
+            <div class="incident-loc">📍 Sumulong Highway</div>
+            <span class="badge active">● ACTIVE</span>
+        </div>
+
+        <div class="incident">
+            <div class="incident-time">13:45:02 — CAM-12</div>
+            <div class="incident-type">SUSPICIOUS INDIVIDUAL</div>
+            <div class="incident-loc">📍 Marikina Public Market</div>
+            <span class="badge investigating">◐ INVESTIGATING</span>
+        </div>
+
+        <div class="incident">
+            <div class="incident-time">12:10:44 — CAM-03</div>
+            <div class="incident-type">TRAFFIC OBSTRUCTION</div>
+            <div class="incident-loc">📍 Marcos Highway</div>
+            <span class="badge resolved">✓ RESOLVED</span>
+        </div>
+
+        <div class="incident">
+            <div class="incident-time">11:22:33 — CAM-19</div>
+            <div class="incident-type">UNAUTHORIZED ASSEMBLY</div>
+            <div class="incident-loc">📍 Riverbanks Area</div>
+            <span class="badge resolved">✓ RESOLVED</span>
+        </div>
+
+        <div class="incident">
+            <div class="incident-time">09:15:20 — CAM-01</div>
+            <div class="incident-type">FLOODING DETECTED</div>
+            <div class="incident-loc">📍 Marikina River Bank</div>
+            <span class="badge resolved">✓ RESOLVED</span>
+        </div>
+
+        <br>
+        <div class="panel-title">◈ CAMERA FEEDS</div>
+        <div class="camera-grid">
+            <div class="camera-feed">
+                <iframe src="https://www.youtube.com/embed/ydYDqZQpim8?autoplay=1&mute=1" frameborder="0"></iframe>
+                <div class="rec-badge">⏺ REC</div>
+                <div class="camera-status"></div>
+                <div class="camera-label">CAM-01 · CITY HALL</div>
+            </div>
+            <div class="camera-feed" style="background:#050510;display:flex;align-items:center;justify-content:center;">
+                <span style="font-size:10px;color:rgba(0,245,255,0.3);letter-spacing:2px;">OFFLINE</span>
+                <div class="camera-label">CAM-02 · MARKET</div>
+            </div>
+            <div class="camera-feed" style="background:#050510;display:flex;align-items:center;justify-content:center;">
+                <span style="font-size:10px;color:rgba(0,245,255,0.3);letter-spacing:2px;">NO SIGNAL</span>
+                <div class="camera-label">CAM-03 · RIVERBANK</div>
+            </div>
+            <div class="camera-feed" style="background:#050510;display:flex;align-items:center;justify-content:center;">
+                <span style="font-size:10px;color:rgba(0,245,255,0.3);letter-spacing:2px;">LOADING</span>
+                <div class="camera-label">CAM-04 · SM</div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+let muted = false;
+
+function toggleMute() {
+    muted = !muted;
+    document.getElementById('muteBtn').innerHTML = muted ? '🔇 SOUND OFF' : '🔊 SOUND ON';
+}
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen();
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+function playAlert() {
+    if(muted) return;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const bass = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bass.connect(bassGain);
+    bassGain.connect(ctx.destination);
+    bass.type = 'sawtooth';
+    bass.frequency.setValueAtTime(60, ctx.currentTime);
+    bassGain.gain.setValueAtTime(0.4, ctx.currentTime);
+    bassGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5);
+    bass.start(ctx.currentTime);
+    bass.stop(ctx.currentTime + 1.5);
+
+    [0, 0.3, 0.6, 0.9].forEach(t => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1200, ctx.currentTime + t);
+        osc.frequency.setValueAtTime(800, ctx.currentTime + t + 0.1);
+        gain.gain.setValueAtTime(0.5, ctx.currentTime + t);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + t + 0.2);
+        osc.start(ctx.currentTime + t);
+        osc.stop(ctx.currentTime + t + 0.2);
+    });
+
+    const final = ctx.createOscillator();
+    const finalGain = ctx.createGain();
+    final.connect(finalGain);
+    finalGain.connect(ctx.destination);
+    final.type = 'sine';
+    final.frequency.setValueAtTime(440, ctx.currentTime + 1.0);
+    final.frequency.linearRampToValueAtTime(220, ctx.currentTime + 2.0);
+    finalGain.gain.setValueAtTime(0.4, ctx.currentTime + 1.0);
+    finalGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 2.0);
+    final.start(ctx.currentTime + 1.0);
+    final.stop(ctx.currentTime + 2.0);
+}
+
+function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').innerHTML = now.toLocaleTimeString('en-PH', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    });
+    document.getElementById('date').innerHTML = now.toLocaleDateString('en-PH', {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+    }).toUpperCase();
+}
+
+setInterval(updateClock, 1000);
+updateClock();
+
+setInterval(() => {
+    playAlert();
+    const panel = document.querySelector('.panel:last-child');
+    if(panel) {
+        const flash = document.createElement('div');
+        flash.style.cssText = 'background:rgba(255,51,51,0.1);border:1px solid #ff3333;padding:10px;margin-bottom:10px;font-size:11px;letter-spacing:1px;color:#ff3333;';
+        flash.innerHTML = '⚠ NEW INCIDENT — ' + new Date().toLocaleTimeString('en-PH');
+        panel.insertBefore(flash, panel.firstChild);
+        setTimeout(() => flash.remove(), 10000);
+    }
+}, 5000);
+
+window.onload = function() {
+    const map = L.map('map', { zoomControl: false }).setView([14.6507, 121.1029], 14);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    const cameraIcon = L.divIcon({
+        html: '<div style="width:12px;height:12px;background:#00f5ff;border-radius:50%;box-shadow:0 0 10px #00f5ff;border:2px solid #fff;"></div>',
+        iconSize: [12, 12]
+    });
+
+    const alertIcon = L.divIcon({
+        html: '<div style="width:14px;height:14px;background:#ff3333;border-radius:50%;box-shadow:0 0 10px #ff3333;border:2px solid #fff;"></div>',
+        iconSize: [14, 14]
+    });
+
+    const cameras = [
+        { name: "CAM-01 · City Hall", lat: 14.6507, lng: 121.1029, alert: false },
+        { name: "CAM-02 · Sports Center", lat: 14.6474, lng: 121.0966, alert: false },
+        { name: "CAM-03 · Riverbanks", lat: 14.6387, lng: 121.1047, alert: false },
+        { name: "CAM-04 · SM Marikina", lat: 14.6438, lng: 121.1107, alert: false },
+        { name: "CAM-05 · Public Market", lat: 14.6523, lng: 121.1089, alert: false },
+        { name: "CAM-06 · Sumulong Hwy", lat: 14.6550, lng: 121.0950, alert: false },
+        { name: "CAM-07 · INCIDENT", lat: 14.6480, lng: 121.1020, alert: true },
+    ];
+
+    cameras.forEach(cam => {
+        L.marker([cam.lat, cam.lng], { icon: cam.alert ? alertIcon : cameraIcon })
+            .addTo(map)
+            .bindPopup(`<b>${cam.name}</b><br>${cam.alert ? '🔴 ACTIVE INCIDENT' : '🟢 ONLINE'}`);
+    });
+};
+</script>
+
+</body>
+</html>
